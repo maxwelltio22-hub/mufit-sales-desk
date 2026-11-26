@@ -50,13 +50,13 @@
   const mkSnap=m=>({docs:[...m.entries()].map(([id,data])=>({id,data:()=>data})),metadata:{fromCache:false}});
   const LIVE={};
   const db={
-    collection(c){return {onSnapshot(cb,err){const m=new Map();let alive=true;const L={m,cb:()=>{if(alive)cb(mkSnap(m))}};(LIVE[c]=LIVE[c]||new Set()).add(L);
+    collection(c){return {onSnapshot(cb,err){const m=new Map();let alive=true;let tm=0;const fire=()=>{clearTimeout(tm);tm=setTimeout(()=>{if(alive)cb(mkSnap(m))},200)};const L={m,cb:fire};(LIVE[c]=LIVE[c]||new Set()).add(L);
       (async()=>{let from=0;const N=1000;try{for(;;){const {data,error}=await sb.from('docs').select('id,data').eq('collection',c).range(from,from+N-1);if(error)throw error;data.forEach(r=>m.set(r.id,r.data));if(data.length<N)break;from+=N}
         if(alive)cb(mkSnap(m))}catch(e){err&&err({code:e.code||'error',message:e.message})}})();
       const ch=sb.channel('docs-'+c).on('postgres_changes',{event:'*',schema:'public',table:'docs',filter:'collection=eq.'+c},pl=>{
-        if(pl.eventType==='DELETE'){m.delete(pl.old.id)}else{m.set(pl.new.id,pl.new.data)}if(alive)cb(mkSnap(m))})
+        if(pl.eventType==='DELETE'){m.delete(pl.old.id)}else{m.set(pl.new.id,pl.new.data)}fire()})
         /* event DELETE tidak bisa difilter per collection di Supabase, jadi didengar tanpa filter */
-        .on('postgres_changes',{event:'DELETE',schema:'public',table:'docs'},pl=>{const o=pl.old||{};if(o.collection===c&&m.has(o.id)){m.delete(o.id);if(alive)cb(mkSnap(m))}}).subscribe();
+        .on('postgres_changes',{event:'DELETE',schema:'public',table:'docs'},pl=>{const o=pl.old||{};if(o.collection===c&&m.has(o.id)){m.delete(o.id);fire()}}).subscribe();
       return ()=>{alive=false;LIVE[c]&&LIVE[c].delete(L);sb.removeChannel(ch)}}}},
     doc(path){const i=path.indexOf('/');const c=path.slice(0,i),id=path.slice(i+1);return {
       async set(data){const {error}=await sb.from('docs').upsert({collection:c,id,data,updated_at:new Date().toISOString()});if(error)throw error},

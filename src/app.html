@@ -339,6 +339,7 @@ async function boot(){
 }
 const PEND={leads:new Map(),reach:new Map()};const GONE=new Set();/* lead yang sedang/sudah dihapus: jangan muncul lagi dari snapshot lama */
 function mergePend(k,m){PEND[k].forEach((d,id)=>{const sv=m.get(id);if(!sv||(sv.updatedAt||'')<(d.updatedAt||''))m.set(id,d);else PEND[k].delete(id)});return m}
+async function pool(items,n,fn){let i=0;const run=async()=>{while(i<items.length){const k=i++;await fn(items[k],k)}};await Promise.all(Array.from({length:Math.min(n,items.length)},run))}
 async function withRetry(fn){let e;for(const w of [0,1500,4000]){if(w)await new Promise(r=>setTimeout(r,w));try{return await fn()}catch(x){e=x;if(['quota_exceeded','not_granted','permission_denied'].includes(x&&x.code))break}}throw e}
 async function saveLead(l){if(!S.db){toast('Database belum tersambung');return false}
   const {id,...body}=l;body.updatedAt=new Date().toISOString();if(body.stage==='cold')body.temp='';/* Cold LinkedIn: suhu selalu kosong (-) */
@@ -1134,7 +1135,7 @@ function openLiNotes(){const host=$('#drawerHost');let P=null;const n=coldLeads(
       +(P.miss.length?`<p style="margin:12px 0 4px"><b>Tidak cocok dengan lead cold (${P.miss.length})</b></p><div style="font-size:12.5px;color:var(--muted)">${P.miss.map(x=>esc(x.name)).join(', ')}</div>`:'');
     g.disabled=!P.ok.length;g.textContent=P.ok.length?'Simpan catatan '+P.ok.length+' lead':'Simpan catatan'};
   $('#liGo').onclick=async()=>{if(!P)return;const g=$('#liGo');g.disabled=true;g.textContent='Menyimpan…';let k=0;
-    for(const x of P.ok){const l=S.leads.get(x.l.id);if(!l)continue;if(await saveLead({...l,liMinat:x.minat,liStatus:x.status,liReply:x.reply,liNote:x.note,liSaran:x.saran,liAt:P.date}))k++}
+    let dn=0;await pool(P.ok,6,async x=>{const l=S.leads.get(x.l.id);if(l&&await saveLead({...l,liMinat:x.minat,liStatus:x.status,liReply:x.reply,liNote:x.note,liSaran:x.saran,liAt:P.date}))k++;g.textContent='Menyimpan… '+(++dn)+'/'+P.ok.length});
     toast(k+' catatan LinkedIn tersimpan, ranking diperbarui');close();render()};
   setTimeout(()=>$('#liTxt').focus(),30)}
 /* ---------- Bulk follow-up LinkedIn (cold) lewat Claude di Chrome ---------- */
