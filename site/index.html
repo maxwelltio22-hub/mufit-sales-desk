@@ -1253,7 +1253,7 @@ function bulkFuPrompt(L){const t=todayStr();
 Hari ini: ${t}.
 
 CARA KERJA
-1. Kerjakan berurutan dari nomor 1 (sudah diurutkan dari yang paling penting). Maksimal 15 orang sekali jalan.
+1. Kerjakan SEMUA orang di daftar sampai habis, berurutan dari nomor 1 (sudah diurutkan dari yang paling penting). Jangan berhenti di tengah dan jangan menunggu saya bilang "lanjut": selesai satu kelompok, langsung lanjut ke kelompok berikutnya.
 2. Untuk tiap orang, buka chat-nya di LinkedIn: dari link profil klik "Message", atau cari namanya di inbox. Baca 3–5 pesan terakhir.
 3. LEWATI orang itu (jangan kirim apa pun) kalau:
    - pesan terakhir dari saya dikirim kurang dari 3 hari lalu dan belum dibalas,
@@ -1267,7 +1267,7 @@ CARA KERJA
    - Hanya bilang terima kasih / emoji / "boleh" → tanyakan kebutuhan wellness di kantornya dengan satu pertanyaan ringan, lalu minta WA/email.
    - Bertanya balik soal MUFIT → jawab pertanyaannya dulu.
    Gaya: sopan, natural seperti chat biasa, 2–3 kalimat, bahasa Indonesia. Sapa dengan "Pak/Bu" HANYA kalau sapaan tertulis di daftar; kalau tidak, sapa dengan nama depannya saja. Pakai catatan di daftar sebagai konteks tambahan, tapi isi chat terbaru yang paling menentukan.
-5. JANGAN langsung kirim. Tunjukkan dulu draft per 5 orang (nama + draft). Kirim hanya setelah saya balas "kirim". Kalau saya minta ubah, ubah dulu.
+5. JANGAN langsung kirim. Tunjukkan draft per kelompok 10 orang (nama + draft). Kirim kelompok itu hanya setelah saya balas "kirim", lalu langsung siapkan kelompok berikutnya. Kalau saya balas "kirim semua", kirim kelompok ini DAN semua kelompok berikutnya tanpa menunggu persetujuan lagi (tetap ikuti aturan nomor 3, 4, dan 6). Kalau saya minta ubah, ubah dulu.
 6. Jangan mengirim ke orang yang tidak ada di daftar, dan jangan mengirim lebih dari satu pesan per orang.
 
 DAFTAR
@@ -1295,7 +1295,7 @@ function openBulkFu(){const host=$("#drawerHost");let withNo=true,P=null;
    <div class="d-body"><section class="sec"><h2>1. Salin prompt + daftar</h2><p class="sub" style="font-size:12.5px"><b>${L.length}</b> lead, urut sesuai Ranking LinkedIn. Yang sudah di-FU dan belum jatuh tempo tidak ikut.${nNo?` ${withNo?'Termasuk':'Tidak termasuk'} ${nNo} yang tidak tertarik.`:''}</p>
    ${nNo?`<label class="sub" style="font-size:12.5px;display:flex;gap:6px;align-items:center;margin:0 0 8px"><input type="checkbox" id="bfNo" ${withNo?'checked':''} style="width:auto"> Ikutkan yang tidak tertarik</label>`:''}
    <div class="quick"><button class="btn sm primary" id="cpBf">Salin prompt</button><button class="btn sm" id="cpBfList">Salin daftar saja</button></div>
-   <p class="sub" style="font-size:12px;margin:8px 0 0">Claude mengerjakan maksimal 15 orang sekali jalan. Kalau belum habis, bilang "lanjut" di Claude.</p></section>
+   <p class="sub" style="font-size:12px;margin:8px 0 0">Claude mengerjakan semua lead di daftar sampai habis, per kelompok 10. Balas "kirim" per kelompok, atau "kirim semua" supaya sisanya langsung dikirim tanpa ditanya lagi.</p></section>
    <section class="sec"><h2>2. Tempel hasil JSON Claude</h2><p class="sub" style="font-size:12.5px">Yang terkirim ditandai "✓ Sudah FU" (FU berikutnya 2 minggu lagi). Yang kasih no/email pindah ke Warm. Yang menolak ditandai tidak tertarik.</p><textarea id="bfTxt" rows="8" placeholder='{"mufit_fu":1,"tanggal":"…","terkirim":[…]}'></textarea><div id="bfPrev"></div></section></div>
    <div class="d-foot"><button class="btn primary" id="bfGo" disabled>Simpan hasil FU</button></div></aside>`;
   S.open={type:'bulkfu'};const close=()=>{S.open=null;host.innerHTML=''};$('#scrim').onclick=close;$('#dClose').onclick=close;
