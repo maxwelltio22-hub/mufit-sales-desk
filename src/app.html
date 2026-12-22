@@ -829,7 +829,7 @@ function vReach(el){
   $('#rxl').onclick=e=>exportReach(e.currentTarget,days);$('#rimp').onclick=openImport;if($('#gmAll'))$('#gmAll').onclick=e=>gmAddAll(e.currentTarget);if($('#gmAsk'))$('#gmAsk').onclick=()=>copy('Cek balasan LinkedIn dari Gmail sejak '+(S.gmCheck||addDays(-7))+' sampai hari ini, lalu tulis daftar yang membalas ke panel Balasan dari Gmail di MUFIT Sales Desk (koleksi inbox). Jangan ubah data lain.');el.querySelectorAll('[data-gmx]').forEach(b=>b.onclick=async()=>{try{await S.db.doc('inbox/'+b.dataset.gmx).update({status:'done',doneAt:todayStr(),ignored:true})}catch(e){toast('Gagal')}});
   if(f.add){const cnt=()=>{const n=parseReach($('#ra-txt').value).length;$('#ra-n').textContent=n?n+' orang terbaca':''};$('#ra-txt').oninput=e=>{f.addTxt=e.target.value;cnt()};$('#ra-date').onchange=e=>f.addDate=e.target.value;cnt();
     $('#ra-cancel').onclick=()=>{f.add=false;f.addTxt='';re()};
-    $('#ra-save').onclick=async()=>{const rows=parseReach($('#ra-txt').value);if(!rows.length){toast('Belum ada nama yang terbaca');return}const d=$('#ra-date').value||todayStr();f.add=false;f.addTxt='';await addReach(rows,d)}}
+    $('#ra-save').onclick=async()=>{const rows=parseReach($('#ra-txt').value);if(!rows.length){toast('Belum ada nama yang terbaca');return}const d=$('#ra-date').value||todayStr();f.add=false;f.addTxt='';re();openImport([{date:d,reach:rows,rep:[],con:[],no:[],dropped:[]}])}}
   el.querySelectorAll('[data-rst]').forEach(b=>b.onclick=()=>{f.st=b.dataset.rst;re()});
   $('#rq').oninput=e=>{f.q=e.target.value;const p=e.target.selectionStart;re();const n=$('#rq');n.focus();n.setSelectionRange(p,p)};
   const R=id=>S.reach.get(id);
@@ -929,7 +929,8 @@ YANG DICATAT
 - "reach_out" = orang yang pesan reach out PERTAMANYA dikirim Max pada tanggal itu. Sumber utama: daftar nama/connections yang saya lampirkan di chat ini (tanggal kirim = tanggal file/pesan saya). Kalau tidak ada lampiran, baca dari daftar pesan terkirim di inbox LinkedIn (cuplikan berawalan "You:"), tanpa mencari per nama.
 - Jangan masukkan pesan yang salah kirim atau belum terkirim.
 - JANGAN mencatat balasan prospek di sini. Balasan dicatat lewat panel Gmail di Sales Desk, jadi "membalas", "kasih_kontak", "tidak_tertarik" selalu [].
-- Isi link profil LinkedIn kalau ada. Jangan mengarang data; yang tidak diketahui diisi "".
+- WAJIB isi "linkedin" dengan link profil (https://www.linkedin.com/in/...) untuk setiap orang: buka thread pesannya dan salin link dari nama/foto orang itu. Link ini dipakai Sales Desk untuk membedakan orang yang namanya mirip, jadi jangan dilewati. Kalau benar-benar tidak terbaca, isi "".
+- Tulis "nama" lengkap persis seperti di profil (jangan dipotong), "jabatan" dan "perusahaan" kalau terlihat. Jangan mengarang data; yang tidak diketahui diisi "".
 
 FORMAT (satu blok JSON per tanggal, urut dari yang terlama):
 {
@@ -944,7 +945,7 @@ const liSlug=u=>{const m=String(u||'').match(/linkedin\.com\/in\/([^/?#\s]+)/i);
 function jsonBlocks(t){const out=[];let dep=0,st=-1,inS=false,esc=false;for(let i=0;i<t.length;i++){const c=t[i];if(inS){if(esc)esc=false;else if(c==='\\')esc=true;else if(c==='"')inS=false;continue}if(c==='"'&&dep>0){inS=true;continue}if(c==='{'){if(!dep)st=i;dep++}else if(c==='}'&&dep>0){dep--;if(!dep)out.push(t.slice(st,i+1))}}return out}
 function parseAll(txt){const t=String(txt||'').replace(/```(?:json)?/gi,'');const bl=jsonBlocks(t);if(!bl.length)throw new Error('Tidak ada blok JSON');const m=new Map();for(const b of bl){const P=parseOne(JSON.parse(b));const ex=m.get(P.date);if(ex){for(const k of ['reach','rep','con','no'])ex[k].push(...P[k])}else m.set(P.date,P)}const L=[...m.values()].sort((a,b)=>a.date<b.date?-1:1);
   /* anti dobel di dalam satu tempelan: reach out dipakai tanggal paling awal, balasan dipakai tanggal paling akhir */
-  const key=p=>liSlug(p.linkedin)||nrm(p.name)+'|'+nrm(p.company);const seenR=new Set();for(const P of L){P.reach=P.reach.filter(p=>{const k=key(p);if(seenR.has(k))return false;seenR.add(k);return true})}
+  const key=p=>liSlug(p.linkedin)||nrm(p.name)+'|'+nrm(p.company);const seenR=new Map();for(const P of L){P.dropped=[];P.reach=P.reach.filter(p=>{const k=key(p);if(seenR.has(k)){P.dropped.push(p.name+(seenR.get(k)!==P.date?' (sudah ada di '+fmt(seenR.get(k))+')':' (ditulis dua kali)'));return false}seenR.set(k,P.date);return true})}
   const seenA=new Set();for(const P of L.slice().reverse()){for(const g of ['con','no','rep'])P[g]=P[g].filter(p=>{const k=key(p);if(seenA.has(k))return false;seenA.add(k);return true})}
   return L}
 function parseClaude(txt){return parseAll(txt)[0]}
@@ -967,8 +968,51 @@ const leadOf=r=>(r.leadId&&S.leads.get(r.leadId))||findLead(r);
 async function ensureReach(p,date){let r=findReach(p);if(r)return r;const lead=findLead(p);const id='R'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   r={id,date,untracked:true,status:'sent',replyDate:'',note:p.note||'',leadId:lead?lead.id:'',name:p.name||slugName(p.linkedin),title:p.title,company:p.company,linkedin:p.linkedin};if(!await saveReach(r))return null;return S.reach.get(id)||{...r}}
 async function markDay(id,d){const c=S.reach.get(id);if(!c||!isReply(c))return;const ds=rDaysAll(c);if(!ds.includes(d))await saveReach({...c,replyDays:[...ds,d].sort()});else if(!Array.isArray(c.replyDays))await saveReach({...c,replyDays:ds})}
+/* ---------- Cek sebelum simpan: jumlah di daftar harus sama dengan yang terhitung ----------
+   Tiap nama dicocokkan dulu. Yang sama persis di tanggal lain tetap di tanggal lama (bisa dipindah),
+   yang cuma MIRIP (nama dipotong, typo, gelar) wajib dipilih Max: orang sama atau orang lain. */
+function reachMatch(p){const r=findReach(p);if(!r)return null;const s=liSlug(p.linkedin),rs=liSlug(r.linkedin);
+  const exact=(s&&rs&&s===rs)||nrm(nmCore(p.name))===nrm(nmCore(r.name));return {r,exact}}
+function rcheck(PS){const inPaste=[];
+  for(const P of PS){for(const p of P.reach){const m=reachMatch(p);p._m=m;p._dup=null;
+      const d=inPaste.find(x=>samePerson(x.p.name,p.name,x.p.company,p.company)&&!(liSlug(x.p.linkedin)&&liSlug(p.linkedin)&&liSlug(x.p.linkedin)!==liSlug(p.linkedin)));
+      if(d&&!(m&&d.p._m&&m.r.id!==d.p._m.r.id)){p._dup=d;p._kind='dup';if(p._act===undefined)p._act=nrm(nmCore(d.p.name))===nrm(nmCore(p.name))?'skip':''}
+      else if(!m){p._kind='new';p._act='new'}
+      else if(m.r.untracked){p._kind='old';p._act='count'}
+      else if(m.r.date===P.date){p._kind='here';p._act='here'}
+      else{p._kind='other';if(p._act===undefined||!['keep','move','new'].includes(p._act))p._act=m.exact?'keep':''}
+      inPaste.push({p,date:P.date})}
+    P._out=P._out||new Set()}
+  /* simulasi hasil: tanggal tiap reach out setelah disimpan */
+  const dt=new Map([...S.reach.values()].filter(r=>!r.untracked).map(r=>[r.id,r.date]));const add={};
+  for(const P of PS){for(const p of P.reach){const a=p._act,id=p._m&&p._m.r.id;if(a==='new')add[P.date]=(add[P.date]||0)+1;else if(a==='count'||a==='move')dt.set(id,P.date)}for(const id of P._out)dt.delete(id)}
+  for(const P of PS){const mine=new Set(P.reach.map(p=>p._m&&p._m.r.id).filter(Boolean));
+    P._extra=P.reach.length?[...S.reach.values()].filter(r=>!r.untracked&&r.date===P.date&&!mine.has(r.id)&&dt.get(r.id)===P.date||P._out.has(r.id)&&r.date===P.date&&!mine.has(r.id)):[];
+    P._willCount=[...dt.values()].filter(d=>d===P.date).length+(add[P.date]||0);P._todo=P.reach.filter(p=>p._act==='').length}
+  return PS}
+const rcheckReady=PS=>PS.every(P=>!P._todo);
+function rcheckHTML(PS){const who=r=>`<b>${esc(r.name)}</b>${r.title||r.company?' <small style="display:inline">('+esc([String(r.title||'').slice(0,40),r.company].filter(Boolean).join(' · '))+')</small>':''}`;
+  return PS.filter(P=>P.reach.length||P._extra.length).map((P,pi)=>{const N=P.reach.length,M=P._willCount,ok=N===M;
+    const rows=P.reach.map((p,i)=>{const nm=`rk${pi}_${i}`,r=p._m&&p._m.r,radio=(v,t)=>`<label style="display:block;font-size:12.5px;margin:2px 0"><input type="radio" name="${nm}" data-rk="${pi}_${i}" value="${v}" ${p._act===v?'checked':''}> ${t}</label>`;
+      if(p._kind==='other')return `<div class="rk" style="padding:6px 8px;margin:6px 0;border-radius:8px;background:${p._act?'var(--panel,#f6f6f6)':'#fff4e5'}"><div style="font-size:13px"><b>${esc(p.name)}</b> ${p._m.exact?'sama dengan':'<span class="chip late">mirip</span>'} ${who(r)}, sudah reach out <b>${esc(fmt(r.date))}</b></div>${radio('keep','Orang sama, tetap dihitung di '+esc(fmt(r.date)))}${radio('move','Orang sama, pindahkan ke '+esc(fmt(P.date)))}${radio('new','Orang lain, catat sebagai reach out baru')}</div>`;
+      if(p._kind==='dup')return `<div class="rk" style="padding:6px 8px;margin:6px 0;border-radius:8px;background:${p._act?'var(--panel,#f6f6f6)':'#fff4e5'}"><div style="font-size:13px"><b>${esc(p.name)}</b> mirip <b>${esc(p._dup.p.name)}</b> di daftar ${esc(fmt(p._dup.date))}</div>${radio('skip','Orang sama, jangan dihitung dua kali')}${radio('new','Orang lain, hitung juga')}</div>`;
+      if(p._kind==='old')return `<div style="font-size:12.5px;margin:4px 0">${who(r)} sudah ada dari balasan email (reach out lama) → ikut dihitung di ${esc(fmt(P.date))}</div>`;
+      return ''}).join('');
+    const here=P.reach.filter(p=>p._kind==='here').length,nw=P.reach.filter(p=>p._act==='new').length;
+    const extra=P._extra.length?`<p style="margin:8px 0 2px;font-size:12.5px"><b>Tercatat di ${esc(fmt(P.date))} tapi tidak ada di daftar ini (${P._extra.length}):</b> centang kalau bukan reach out tanggal ini. Data lead dan balasannya tetap aman.</p>`+P._extra.map(r=>`<label style="display:block;font-size:12.5px"><input type="checkbox" data-rkout="${pi}" value="${esc(r.id)}" ${P._out.has(r.id)?'checked':''}> Keluarkan ${who(r)} dari hitungan ${esc(fmt(P.date))}</label>`).join(''):'';
+    const drop=P.dropped&&P.dropped.length?`<p style="margin:6px 0 0;font-size:12.5px">Ditulis dobel di tempelan, dihitung sekali: ${esc(P.dropped.join(', '))}</p>`:'';
+    return `<div style="border-top:1px solid var(--line,#ddd);margin-top:10px;padding-top:8px"><p style="margin:0;font-size:13.5px"><b>${esc(fmtY(P.date))}</b> · di daftar <b>${N}</b> → terhitung di tanggal ini <b>${M}</b> <span class="chip ${ok?'today':'late'}">${ok?'cocok':'beda '+(M-N>0?'+':'')+(M-N)}</span></p>
+      <p class="sub" style="font-size:12px;margin:2px 0 0">${nw} baru${here?' · '+here+' sudah tercatat di tanggal ini':''}${P._todo?` · <b style="color:#b45309">${P._todo} nama mirip perlu dipilih</b>`:''}</p>${rows}${drop}${extra}</div>`}).join('')}
+function rcheckBind(root,PS,onChange){root.querySelectorAll('[data-rk]').forEach(i=>i.onchange=()=>{const [a,b]=i.dataset.rk.split('_').map(Number);PS.filter(P=>P.reach.length||P._extra.length)[a].reach[b]._act=i.value;onChange()});
+  root.querySelectorAll('[data-rkout]').forEach(i=>i.onchange=()=>{const P=PS.filter(P=>P.reach.length||P._extra.length)[+i.dataset.rkout];if(i.checked)P._out.add(i.value);else P._out.delete(i.value);onChange()})}
 async function applyClaude(P,quiet){let add=0,skip=0;S.saveFails=0;
-  const skipped=[];for(const p of P.reach){const ex=findReach(p);if(ex){if(ex.untracked){if(await saveReach({...ex,untracked:false,date:P.date}))add++}else{skip++;skipped.push(p.name+(nrm(p.name)!==nrm(ex.name)?' = '+ex.name:'')+' ('+fmt(ex.date)+')')}continue}const id='R'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);if(await saveReach({id,date:P.date,status:'sent',replyDate:'',note:'',leadId:'',name:p.name||slugName(p.linkedin),title:p.title,company:p.company,linkedin:p.linkedin}))add++}
+  const skipped=[];for(const id of (P._out||[])){const c=S.reach.get(id);if(c&&!c.untracked)await saveReach({...c,untracked:true})}
+  for(const p of P.reach){if(p._act!==undefined){const ex=p._m&&S.reach.get(p._m.r.id);
+      if(p._act==='new'){const id='R'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);if(await saveReach({id,date:P.date,status:'sent',replyDate:'',note:'',leadId:'',name:p.name||slugName(p.linkedin),title:p.title,company:p.company,linkedin:p.linkedin}))add++}
+      else if((p._act==='count'||p._act==='move')&&ex){if(await saveReach({...ex,untracked:false,date:P.date,...(!ex.linkedin&&p.linkedin?{linkedin:p.linkedin}:{})}))add++}
+      else if(p._act==='keep'&&ex){skip++;skipped.push(p.name+' ('+fmt(ex.date)+')')}
+      continue}
+    const ex=findReach(p);if(ex){if(ex.untracked){if(await saveReach({...ex,untracked:false,date:P.date}))add++}else{skip++;skipped.push(p.name+(nrm(p.name)!==nrm(ex.name)?' = '+ex.name:'')+' ('+fmt(ex.date)+')')}continue}const id='R'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);if(await saveReach({id,date:P.date,status:'sent',replyDate:'',note:'',leadId:'',name:p.name||slugName(p.linkedin),title:p.title,company:p.company,linkedin:p.linkedin}))add++}
   if(add&&P.date===todayStr()){const cur={connect:0,reach:0,...(S.daily.get(P.date)||{})};cur.reach=(cur.reach||0)+add;S.daily.set(P.date,cur);try{await S.db.doc('daily/'+P.date).set(cur)}catch(e){}}
   for(const p of P.rep){const r=await ensureReach(p,P.date);if(!r)continue;const x={...r,note:p.note||r.note,replyDate:r.replyDate||P.date};if(r.status==='sent')await reachReplied(x);else if(p.note)await saveReach(x);await markDay(r.id,P.date);await touchLi(r.id,P.date,p.note)}
   for(const p of P.con){const r=await ensureReach(p,P.date);if(!r)continue;const c=S.reach.get(r.id)||r;const cl=c.leadId&&S.leads.get(c.leadId);if(c.status==='contact'&&cl&&(!p.phone||cl.phone)&&(!p.email||cl.email)){await markDay(r.id,P.date);continue}await reachContact({...c,note:p.note||c.note,replyDate:c.replyDate||P.date},p.phone,p.email);await markDay(r.id,P.date)}
@@ -976,22 +1020,29 @@ async function applyClaude(P,quiet){let add=0,skip=0;S.saveFails=0;
   if(quiet)return {add,skip,skipped,fails:S.saveFails};
   if(S.saveFails)toast(`${S.saveFails} data gagal tersimpan. Tempel ulang hasil yang sama untuk melanjutkan, yang sudah masuk tidak akan dobel.`);
   else toast(`Masuk: ${add} reach out baru${skip?' ('+skip+' sudah reach out sebelumnya, tidak dihitung lagi: '+skipped.join('; ')+')':''}, ${P.rep.length} membalas, ${P.con.length} kasih kontak, ${P.no.length} menolak`,skip?12000:0);render()}
-function openImport(){
+function openImport(preset){if(!Array.isArray(preset))preset=null;
   const host=$('#drawerHost');let P=null;
-  host.innerHTML=`<div class="scrim" id="scrim"></div><aside class="drawer" role="dialog" aria-label="Tempel hasil Claude"><div class="d-head"><div style="flex:1"><h1>Tempel reach out (Claude)</h1><p class="sub">Untuk mencatat siapa yang kamu reach out. Langkah: (1) salin prompt, (2) tempel ke Claude di Chrome, (3) tempel jawabannya di sini. Balasan dicatat lewat panel Gmail.</p></div><button class="btn ghost" id="dClose" aria-label="Tutup">✕</button></div>
-   <div class="d-body"><section class="sec"><h2>1. Prompt untuk Claude</h2><div class="quick"><label class="sub" style="margin:0;font-size:12.5px">Mulai dari <input type="date" id="impStart" value="${esc(liStart())}" style="width:auto"></label><button class="btn sm primary" id="cpPrompt">Salin prompt</button></div><p class="sub" style="font-size:12px;margin:6px 0 0">Tanggal mulai otomatis diisi dari laporan terakhir yang kamu tempel${S.liReport?' ('+esc(fmtY(S.liReport))+')':' (belum ada, jadi 7 hari terakhir)'}. Akhir pekan ikut terbaca.</p></section>
-   <section class="sec"><h2>2. Tempel jawaban Claude</h2><textarea id="impTxt" rows="10" placeholder='{"mufit":1,"tanggal":"…","reach_out":[…],"membalas":[…],"kasih_kontak":[…]}'></textarea><div id="impPrev"></div></section></div>
+  host.innerHTML=`<div class="scrim" id="scrim"></div><aside class="drawer" role="dialog" aria-label="Tempel hasil Claude"><div class="d-head"><div style="flex:1"><h1>${preset?'Cek reach out sebelum disimpan':'Tempel reach out (Claude)'}</h1><p class="sub">${preset?'Cek angka per tanggal dan pilih nama yang mirip, lalu klik Masukkan.':'Untuk mencatat siapa yang kamu reach out. Langkah:'}${preset?'':' '}<span ${preset?'style="display:none"':''}> (1) salin prompt, (2) tempel ke Claude di Chrome, (3) tempel jawabannya di sini. Balasan dicatat lewat panel Gmail.</span></p></div><button class="btn ghost" id="dClose" aria-label="Tutup">✕</button></div>
+   <div class="d-body"><section class="sec" ${preset?'style="display:none"':''}><h2>1. Prompt untuk Claude</h2><div class="quick"><label class="sub" style="margin:0;font-size:12.5px">Mulai dari <input type="date" id="impStart" value="${esc(liStart())}" style="width:auto"></label><button class="btn sm primary" id="cpPrompt">Salin prompt</button></div><p class="sub" style="font-size:12px;margin:6px 0 0">Tanggal mulai otomatis diisi dari laporan terakhir yang kamu tempel${S.liReport?' ('+esc(fmtY(S.liReport))+')':' (belum ada, jadi 7 hari terakhir)'}. Akhir pekan ikut terbaca.</p></section>
+   <section class="sec" ${preset?'style="display:none"':''}><h2>2. Tempel jawaban Claude</h2><textarea id="impTxt" rows="10" placeholder='{"mufit":1,"tanggal":"…","reach_out":[…],"membalas":[…],"kasih_kontak":[…]}'></textarea></section><div id="impPrev"></div></div>
    <div class="d-foot"><button class="btn primary" id="impGo" disabled>Masukkan ke Sales Desk</button><span class="sub" id="impMsg" style="margin:0;font-size:12px"></span></div></aside>`;
   S.open={type:'import'};
   const close=()=>{S.open=null;host.innerHTML=''};$('#scrim').onclick=close;$('#dClose').onclick=close;
   $('#cpPrompt').onclick=()=>copy(reachPrompt($('#impStart').value));
-  $('#impTxt').oninput=e=>{const pv=$('#impPrev'),go=$('#impGo');try{const PS=parseAll(e.target.value);P=PS;
+  const upd=()=>{const pv=$('#impPrev'),go=$('#impGo');const PS=P;rcheck(PS);
+      const blk=(t,a,extra)=>a.length?`<p style="margin:10px 0 4px"><b>${t} (${a.length})</b></p>`+a.map(p=>`<div style="font-size:13px">${esc(p.name||p.linkedin)}${p.company?' · '+esc(p.company):''}${extra?extra(p):''}</div>`).join(''):'';
+      const reps=PS.map(P=>blk(fmtY(P.date)+': membalas',P.rep)+blk(fmtY(P.date)+': kasih no/email',P.con,p=>' · '+esc([p.phone,p.email].filter(Boolean).join(' / ')))+blk(fmtY(P.date)+': tidak tertarik',P.no)).join('');
+      pv.innerHTML=`<p class="sub" style="font-size:12.5px;margin-top:8px"><b>Cek dulu sebelum masuk.</b> Angka "terhitung" harus sama dengan jumlah di daftarmu. Kalau beda, alasannya tertulis di bawah tanggal itu.</p>`+rcheckHTML(PS)+reps;
+      rcheckBind(pv,PS,upd);const n=PS.reduce((s,P)=>s+P.reach.length+P.rep.length+P.con.length+P.no.length+P._out.size,0),todo=PS.reduce((s,P)=>s+P._todo,0);
+      go.disabled=!n||!!todo;$('#impMsg').textContent=todo?'Pilih dulu '+todo+' nama yang mirip.':n?'':'JSON terbaca, tapi kosong.'};
+  if(preset){P=preset;setTimeout(upd,0)}
+  $('#impTxt').oninput=e=>{const pv=$('#impPrev'),go=$('#impGo');try{const PS=parseAll(e.target.value);P=PS;upd();return;
       const tag=p=>{const r=findReach(p),l=findLead(p);return r?'<small style="display:inline"> · sudah tercatat</small>':l?'<small style="display:inline"> · lead lama: '+esc(SMAP[l.stage]?.n||'')+'</small>':''};
       const blk=(t,a,extra)=>a.length?`<p style="margin:10px 0 4px"><b>${t} (${a.length})</b></p>`+a.map(p=>`<div style="font-size:13px">${esc(p.name||p.linkedin)}${p.company?' · '+esc(p.company):''}${extra?extra(p):''}${tag(p)}</div>`).join(''):'';
       pv.innerHTML=(PS.length>1?`<p class="sub" style="font-size:12.5px"><b>${PS.length} tanggal terbaca.</b> Tiap tanggal dicatat terpisah.</p>`:'')+PS.map(P=>`<div style="border-top:1px solid var(--line,#ddd);margin-top:10px;padding-top:6px"><p class="sub" style="font-size:12.5px;margin:0">Tanggal: <b>${esc(fmtY(P.date))}</b> · reach out ${P.reach.length} · balasan masuk ${P.rep.length+P.con.length+P.no.length} (membalas ${P.rep.length}, kasih no/email ${P.con.length}, menolak ${P.no.length})</p>`+blk('Reach out',P.reach)+blk('Membalas → List follow-up LinkedIn (cold)',P.rep)+blk('Kasih no/email → Database + Warm',P.con,p=>' · '+esc([p.phone,p.email].filter(Boolean).join(' / ')))+blk('Tidak tertarik → tetap LinkedIn (cold), ranking bawah',P.no)+'</div>').join('');
       const n=PS.reduce((s,P)=>s+P.reach.length+P.rep.length+P.con.length+P.no.length,0);go.disabled=!n;$('#impMsg').textContent=n?'':'JSON terbaca, tapi kosong.'}
     catch(err){P=null;go.disabled=true;pv.innerHTML=e.target.value.trim()?'<p class="chip late" style="white-space:normal;margin-top:8px">Format belum terbaca. Pastikan yang ditempel adalah blok JSON dari Claude.</p>':''}};
-  $('#impGo').onclick=async()=>{if(!P)return;const b=$('#impGo');b.disabled=true;b.textContent='Memasukkan…';let fails=0;const sum=[],skp=[];for(const x of P){const r=await applyClaude(x,true);fails+=r.fails;skp.push(...(r.skipped||[]));sum.push(fmtY(x.date)+': '+r.add+' reach out, '+(x.rep.length+x.con.length+x.no.length)+' balasan')}if(!fails){const t=todayStr();S.liReport=t;try{await S.db.doc('settings/liReport').set({date:t})}catch(e){}}toast(fails?fails+' data gagal tersimpan. Tempel ulang hasil yang sama, yang sudah masuk tidak akan dobel.':'Masuk. '+sum.join(' · ')+(skp.length?' · Sudah reach out sebelumnya, tidak dihitung lagi: '+skp.join('; '):''),skp.length?12000:0);close();S.rf.wk=0;location.hash='reach-out';render()};
+  $('#impGo').onclick=async()=>{if(!P)return;const b=$('#impGo');b.disabled=true;b.textContent='Memasukkan…';let fails=0;const sum=[],skp=[];for(const x of P){const r=await applyClaude(x,true);fails+=r.fails;skp.push(...(r.skipped||[]));sum.push(fmtY(x.date)+': '+r.add+' reach out, '+(x.rep.length+x.con.length+x.no.length)+' balasan')}if(!fails&&!preset){const t=todayStr();S.liReport=t;try{await S.db.doc('settings/liReport').set({date:t})}catch(e){}}toast(fails?fails+' data gagal tersimpan. Tempel ulang hasil yang sama, yang sudah masuk tidak akan dobel.':'Masuk. '+sum.join(' · ')+(skp.length?' · Sudah reach out sebelumnya, tidak dihitung lagi: '+skp.join('; '):''),skp.length?12000:0);close();S.rf.wk=0;location.hash='reach-out';render()};
   setTimeout(()=>$('#impTxt').focus(),30)}
 
 /* ---------- Cek kontak bulk: LinkedIn (cold) yang kasih no/email → Warm ---------- */
